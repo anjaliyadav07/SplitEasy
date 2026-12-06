@@ -29,4 +29,5 @@ npm run dev
 
 ## Author
 Anjali Yadav
+
 Developed as part of the CodGen MERN Stack Virtual Internship Program.
