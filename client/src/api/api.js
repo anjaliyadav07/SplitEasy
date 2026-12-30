@@ -1,54 +1,66 @@
 
-const API_BASE_URL = "http://localhost:5000/api";
+import axios from "axios";
 
-// Common API request handler
-const apiRequest = async (url, options = {}) => {
-  const response = await fetch(`${API_BASE_URL}${url}`, {
-    headers: {
-      "Content-Type": "application/json",
-    },
-    ...options,
-  });
+const API = axios.create({
+  baseURL: "http://localhost:5000/api",
+});
 
-  const data = await response.json();
+// Automatically attach JWT token to every request
+API.interceptors.request.use((config) => {
+  const token = localStorage.getItem("token");
 
-  if (!response.ok) {
-    throw new Error(data.message || "Something went wrong");
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
   }
 
-  return data;
-};
+  return config;
+});
 
-// People APIs
-export const getPeople = () => apiRequest("/people");
+// Automatically log out when token is invalid or expired
+API.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+      window.location.href = "/";
+    }
 
-export const addPerson = (name) =>
-  apiRequest("/people", {
-    method: "POST",
-    body: JSON.stringify({ name }),
-  });
+    return Promise.reject(error);
+  }
+);
 
-export const deletePerson = (id) =>
-  apiRequest(`/people/${id}`, {
-    method: "DELETE",
-  });
+// Authentication APIs
+export const registerUser = (userData) =>
+  API.post("/auth/register", userData);
+
+export const loginUser = (userData) =>
+  API.post("/auth/login", userData);
+
+export const getCurrentUser = () =>
+  API.get("/auth/me");
+
+// Group APIs
+export const getGroups = () =>
+  API.get("/groups");
+
+export const createGroup = (groupData) =>
+  API.post("/groups", groupData);
+
+export const deleteGroup = (groupId) =>
+  API.delete(`/groups/${groupId}`);
 
 // Expense APIs
-export const getExpenses = () => apiRequest("/expenses");
+export const getExpenses = (groupId) =>
+  API.get(`/groups/${groupId}/expenses`);
 
-export const addExpense = (expense) =>
-  apiRequest("/expenses", {
-    method: "POST",
-    body: JSON.stringify(expense),
-  });
+export const addExpense = (groupId, expenseData) =>
+  API.post(`/groups/${groupId}/expenses`, expenseData);
 
-export const updateExpense = (id, expense) =>
-  apiRequest(`/expenses/${id}`, {
-    method: "PUT",
-    body: JSON.stringify(expense),
-  });
+export const updateExpense = (groupId, expenseId, expenseData) =>
+  API.put(`/groups/${groupId}/expenses/${expenseId}`, expenseData);
 
-export const deleteExpense = (id) =>
-  apiRequest(`/expenses/${id}`, {
-    method: "DELETE",
-  });
+export const deleteExpense = (groupId, expenseId) =>
+  API.delete(`/groups/${groupId}/expenses/${expenseId}`);
+
+export default API;

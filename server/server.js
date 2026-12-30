@@ -9,18 +9,21 @@ require("dotenv").config();
 
 const app = express();
 
-// Middleware - always before routes
+// Middleware
 app.use(cors());
 app.use(express.json());
 
 // Import routes
 const expenseRoutes = require("./routes/expenseRoutes");
-const personRoutes = require("./routes/personRoutes");
+
+const authRoutes = require("./routes/authRoutes");
+const groupRoutes = require("./routes/groupRoutes");
 
 // Connect routes
-app.use("/api/expenses", expenseRoutes);
+app.use("/api/auth", authRoutes);
+app.use("/api/groups", groupRoutes);
+app.use("/api/groups/:groupId/expenses", expenseRoutes);
 
-app.use("/api/people", personRoutes);
 // Test API
 app.get("/", (req, res) => {
   res.status(200).json({
