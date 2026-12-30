@@ -13,7 +13,7 @@ export function calculateExpenses(members, expenses) {
 
   const balances = members.map((member) => {
     const totalPaid = expenses
-      .filter((expense) => expense.paidBy === member.id)
+      .filter((expense) => expense.paidBy === member.name)
       .reduce(
         (total, expense) => total + Number(expense.amount),
         0

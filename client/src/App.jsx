@@ -3,21 +3,21 @@ import { useEffect, useMemo, useState } from 'react'
 import { Users, Plus, ArrowRight, Wallet } from 'lucide-react'
 import Dashboard from './pages/Dashboard'
 import { calculateExpenses } from './utils/calculations'
+import {
+  getPeople,
+  addPerson,
+  deletePerson,
+  getExpenses,
+  addExpense,
+  deleteExpense,
+} from './api/api'
 
 const STORAGE_KEY = 'spliteasy-data'
 
-function readSavedData() {
+function readSavedGroup() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY)
-    if (!saved) return null
-
-    const parsed = JSON.parse(saved)
-
-    if (!Array.isArray(parsed.members) || !Array.isArray(parsed.expenses)) {
-      return null
-    }
-
-    return parsed
+    return saved ? JSON.parse(saved).group ?? null : null
   } catch {
     return null
   }
@@ -63,18 +63,13 @@ function GroupSetup({ onCreateGroup }) {
 
     onCreateGroup({
       groupName: groupName.trim() || 'My Friends',
-      members: names.map(name => ({
-        id: crypto.randomUUID(),
-        name,
-      })),
+      members: names.map(name => ({ name })),
     })
   }
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#080D0B] px-4 py-4 text-white">
       <div className="w-full max-w-xl">
-
-        {/* Brand */}
         <div className="mb-4 flex items-center justify-center gap-3">
           <div className="rounded-xl bg-emerald-400 p-2.5 text-black">
             <Wallet size={23} />
@@ -87,9 +82,7 @@ function GroupSetup({ onCreateGroup }) {
           </div>
         </div>
 
-        {/* Form Card */}
         <div className="rounded-2xl border border-white/8 bg-[#101713] p-5 shadow-2xl shadow-emerald-950/20">
-
           <div className="mb-5 flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-400">
               <Users size={21} />
@@ -103,8 +96,6 @@ function GroupSetup({ onCreateGroup }) {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-3">
-
-            {/* Group and Owner */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs text-gray-300">
@@ -134,7 +125,6 @@ function GroupSetup({ onCreateGroup }) {
               </div>
             </div>
 
-            {/* Friends */}
             <div>
               <div className="mb-2 flex items-center justify-between">
                 <label className="text-xs text-gray-300">
@@ -182,7 +172,6 @@ function GroupSetup({ onCreateGroup }) {
               )}
             </div>
 
-            {/* Submit */}
             <button
               type="submit"
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-400 py-3 text-sm font-semibold text-black transition hover:bg-emerald-300"
@@ -202,61 +191,119 @@ function GroupSetup({ onCreateGroup }) {
 }
 
 function App() {
-  const [savedData] = useState(readSavedData)
-
-  const [group, setGroup] = useState(() => savedData?.group ?? null)
-  const [members, setMembers] = useState(() => savedData?.members ?? [])
-  const [expenses, setExpenses] = useState(() => savedData?.expenses ?? [])
+  const [group, setGroup] = useState(readSavedGroup)
+  const [members, setMembers] = useState([])
+  const [expenses, setExpenses] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!group) {
-      localStorage.removeItem(STORAGE_KEY)
-      return
+    async function loadData() {
+      try {
+        setLoading(true)
+        setError('')
+
+        const [peopleData, expenseData] = await Promise.all([
+          getPeople(),
+          getExpenses(),
+        ])
+
+        setMembers(peopleData.map(person => ({
+          id: person._id,
+          name: person.name,
+        })))
+
+        setExpenses(expenseData.map(expense => ({
+          id: expense._id,
+          description: expense.description,
+          amount: Number(expense.amount),
+          paidBy: expense.paidBy,
+          date: expense.date,
+        })))
+      } catch (err) {
+        setError(err.message || 'Could not connect to the server.')
+      } finally {
+        setLoading(false)
+      }
     }
 
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ group, members, expenses })
-    )
-  }, [group, members, expenses])
+    loadData()
+  }, [])
+
+  useEffect(() => {
+    if (group) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ group }))
+    } else {
+      localStorage.removeItem(STORAGE_KEY)
+    }
+  }, [group])
 
   const calculations = useMemo(
     () => calculateExpenses(members, expenses),
     [members, expenses]
   )
 
-  function handleCreateGroup(newGroup) {
-    setGroup({ name: newGroup.groupName })
-    setMembers(newGroup.members)
-    setExpenses([])
+  async function handleCreateGroup(newGroup) {
+    try {
+      setError('')
+
+      const existingPeople = await getPeople()
+
+      const createdMembers = await Promise.all(
+        newGroup.members.map(async member => {
+          const existing = existingPeople.find(
+            person => person.name.toLowerCase() === member.name.toLowerCase()
+          )
+
+          const person = existing || await addPerson(member.name)
+
+          return {
+            id: person._id,
+            name: person.name,
+          }
+        })
+      )
+
+      setGroup({ name: newGroup.groupName })
+      setMembers(createdMembers)
+    } catch (err) {
+      setError(err.message || 'Could not create group.')
+    }
   }
 
-  function handleAddMember(name) {
+  async function handleAddMember(name) {
     if (members.length >= 6) return
 
-    const exists = members.some(
-      member => member.name.toLowerCase() === name.toLowerCase()
-    )
-
-    if (exists) {
+    if (members.some(member =>
+      member.name.toLowerCase() === name.trim().toLowerCase()
+    )) {
       alert('This member is already in your group.')
       return
     }
 
-    setMembers(current => [
-      ...current,
-      { id: crypto.randomUUID(), name },
-    ])
+    try {
+      const person = await addPerson(name.trim())
+
+      setMembers(current => [
+        ...current,
+        { id: person._id, name: person.name },
+      ])
+    } catch (err) {
+      alert(err.message)
+    }
   }
 
-  function handleRemoveMember(memberId) {
+  async function handleRemoveMember(memberId) {
     if (members.length <= 2) {
       alert('A group must have at least two members.')
       return
     }
 
+    const member = members.find(item => item.id === memberId)
+    if (!member) return
+
     const hasExpenses = expenses.some(
-      expense => expense.paidBy === memberId
+      expense => expense.paidBy === member.name
     )
 
     if (hasExpenses) {
@@ -264,18 +311,62 @@ function App() {
       return
     }
 
-    setMembers(current =>
-      current.filter(member => member.id !== memberId)
+    try {
+      await deletePerson(memberId)
+      setMembers(current =>
+        current.filter(item => item.id !== memberId)
+      )
+    } catch (err) {
+      alert(err.message)
+    }
+  }
+
+  async function handleAddExpense(expense) {
+    const savedExpense = await addExpense(expense)
+
+    setExpenses(current => [
+      {
+        id: savedExpense._id,
+        description: savedExpense.description,
+        amount: Number(savedExpense.amount),
+        paidBy: savedExpense.paidBy,
+        date: savedExpense.date,
+      },
+      ...current,
+    ])
+  }
+
+  async function handleDeleteExpense(expenseId) {
+    try {
+      await deleteExpense(expenseId)
+
+      setExpenses(current =>
+        current.filter(expense => expense.id !== expenseId)
+      )
+    } catch (err) {
+      alert(err.message)
+    }
+  }
+
+  if (loading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#080D0B] text-emerald-400">
+        Loading your expenses...
+      </main>
     )
   }
 
-  function handleAddExpense(expense) {
-    setExpenses(current => [expense, ...current])
-  }
-
-  function handleDeleteExpense(expenseId) {
-    setExpenses(current =>
-      current.filter(expense => expense.id !== expenseId)
+  if (error && members.length === 0) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#080D0B] px-4 text-center text-white">
+        <p className="text-rose-400">{error}</p>
+        <button
+          onClick={() => window.location.reload()}
+          className="rounded-lg bg-emerald-400 px-5 py-2 font-semibold text-black"
+        >
+          Retry
+        </button>
+      </main>
     )
   }
 

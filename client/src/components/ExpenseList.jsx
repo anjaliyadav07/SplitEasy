@@ -13,7 +13,7 @@ function ExpenseList({ expenses, members, onDeleteExpense }) {
   }
 
   const formatCurrency = (amount) =>
-    `₹${amount.toLocaleString('en-IN', {
+    `₹${Number(amount).toLocaleString('en-IN', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })}`
@@ -44,8 +44,9 @@ function ExpenseList({ expenses, members, onDeleteExpense }) {
         ) : (
           expenses.map((expense) => {
             const Icon = getIcon(expense.description)
+
             const payer = members.find(
-              (member) => member.id === expense.paidBy
+              (member) => member.name === expense.paidBy
             )
 
             return (
@@ -59,7 +60,7 @@ function ExpenseList({ expenses, members, onDeleteExpense }) {
                     {expense.description}
                   </p>
                   <p className="mt-1 text-xs text-gray-500">
-                    Paid by {payer?.name || 'Unknown'}
+                    Paid by {payer?.name || expense.paidBy || 'Unknown'}
                   </p>
                 </div>
 

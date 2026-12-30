@@ -1,31 +1,34 @@
 
 import { useState } from 'react'
-import { Plus, X } from 'lucide-react'
+import { Plus } from 'lucide-react'
 
 function ExpenseForm({ members, onAddExpense, onClose }) {
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
-  const [paidBy, setPaidBy] = useState(members[0]?.id || '')
+  const [paidBy, setPaidBy] = useState(members[0]?.name || '')
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
 
     if (!description.trim() || !amount || Number(amount) <= 0 || !paidBy) {
       return
     }
 
-    onAddExpense({
-      id: crypto.randomUUID(),
-      description: description.trim(),
-      amount: Number(amount),
-      paidBy,
-      date: new Date().toISOString(),
-    })
+    try {
+      await onAddExpense({
+        description: description.trim(),
+        amount: Number(amount),
+        paidBy,
+        date: new Date().toISOString(),
+      })
 
-    setDescription('')
-    setAmount('')
-    setPaidBy(members[0]?.id || '')
-    onClose?.()
+      setDescription('')
+      setAmount('')
+      setPaidBy(members[0]?.name || '')
+      onClose?.()
+    } catch (error) {
+      alert(error.message || 'Failed to add expense')
+    }
   }
 
   return (
@@ -71,7 +74,7 @@ function ExpenseForm({ members, onAddExpense, onClose }) {
           className="w-full rounded-xl border border-white/10 bg-[#080D0B] px-4 py-3 text-white outline-none focus:border-emerald-400"
         >
           {members.map((member) => (
-            <option key={member.id} value={member.id}>
+            <option key={member.id} value={member.name}>
               {member.name}
             </option>
           ))}
