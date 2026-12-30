@@ -2,7 +2,7 @@
 import axios from "axios";
 
 const API = axios.create({
-  baseURL: "http://localhost:5000/api",
+  baseURL: "https://spliteasy-backend-45bi.onrender.com/api",
 });
 
 // Automatically attach JWT token to every request
