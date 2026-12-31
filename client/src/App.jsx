@@ -1,8 +1,10 @@
 
 import { useEffect, useMemo, useState } from "react";
+
 import Auth from "./components/Auth";
 import Groups from "./components/Groups";
 import Dashboard from "./pages/Dashboard";
+
 import { calculateExpenses } from "./utils/calculations";
 
 import {
@@ -18,9 +20,13 @@ function App() {
   const [groups, setGroups] = useState([]);
   const [group, setGroup] = useState(null);
   const [expenses, setExpenses] = useState([]);
+
+  const [activePage, setActivePage] = useState("Overview");
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Convert group members into objects
   const members = useMemo(
     () =>
       (group?.members || []).map((name, index) => ({
@@ -30,11 +36,13 @@ function App() {
     [group]
   );
 
+  // Calculate expenses and balances
   const calculations = useMemo(
     () => calculateExpenses(members, expenses),
     [members, expenses]
   );
 
+  // Initialize authentication
   useEffect(() => {
     async function initializeApp() {
       const token = localStorage.getItem("token");
@@ -47,9 +55,10 @@ function App() {
       try {
         const response = await getCurrentUser();
         setUser(response.data.user);
-      } catch {
+      } catch (error) {
         localStorage.removeItem("token");
         localStorage.removeItem("user");
+        setUser(null);
       } finally {
         setLoading(false);
       }
@@ -58,22 +67,30 @@ function App() {
     initializeApp();
   }, []);
 
+  // Load groups
   useEffect(() => {
     if (!user) return;
 
     async function loadGroups() {
       try {
         setError("");
+
         const response = await getGroups();
+        const fetchedGroups = response.data || [];
 
-        setGroups(response.data);
+        setGroups(fetchedGroups);
 
-        if (response.data.length > 0) {
-          setGroup(response.data[0]);
+        if (fetchedGroups.length > 0) {
+          setGroup((current) => {
+            return (
+              fetchedGroups.find((g) => g._id === current?._id) ||
+              fetchedGroups[0]
+            );
+          });
         } else {
           setGroup(null);
         }
-      } catch {
+      } catch (error) {
         setError("Unable to load your groups.");
       }
     }
@@ -81,6 +98,7 @@ function App() {
     loadGroups();
   }, [user]);
 
+  // Load expenses whenever group changes
   useEffect(() => {
     if (!group?._id) {
       setExpenses([]);
@@ -89,10 +107,12 @@ function App() {
 
     async function loadExpenses() {
       try {
+        setError("");
+
         const response = await getExpenses(group._id);
 
         setExpenses(
-          response.data.map((expense) => ({
+          (response.data || []).map((expense) => ({
             id: expense._id,
             description: expense.description,
             amount: Number(expense.amount),
@@ -100,7 +120,7 @@ function App() {
             date: expense.date,
           }))
         );
-      } catch {
+      } catch (error) {
         setError("Unable to load group expenses.");
       }
     }
@@ -108,12 +128,17 @@ function App() {
     loadExpenses();
   }, [group?._id]);
 
+  // Login
   function handleLogin(data) {
     localStorage.setItem("token", data.token);
     localStorage.setItem("user", JSON.stringify(data.user));
+
     setUser(data.user);
+    setActivePage("Overview");
+    setError("");
   }
 
+  // Logout
   function handleLogout() {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
@@ -122,9 +147,16 @@ function App() {
     setGroup(null);
     setGroups([]);
     setExpenses([]);
+    setActivePage("Overview");
+    setError("");
   }
 
+  // Add expense
   async function handleAddExpense(expense) {
+    if (!group?._id) {
+      throw new Error("Please select a group first.");
+    }
+
     const response = await addExpense(group._id, {
       description: expense.description,
       amount: Number(expense.amount),
@@ -145,6 +177,7 @@ function App() {
     ]);
   }
 
+  // Delete expense
   async function handleDeleteExpense(expenseId) {
     await deleteExpense(group._id, expenseId);
 
@@ -153,6 +186,7 @@ function App() {
     );
   }
 
+  // Loading screen
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#080D0B] text-emerald-400">
@@ -161,60 +195,67 @@ function App() {
     );
   }
 
+  // Authentication screen
   if (!user) {
     return <Auth onLogin={handleLogin} />;
   }
 
+  // Group loading error
   if (error && !group && groups.length === 0) {
     return (
-      <main className="min-h-screen bg-[#080D0B] text-white flex items-center justify-center">
-        <p className="text-rose-400">{error}</p>
+      <main className="flex min-h-screen items-center justify-center bg-[#080D0B] p-6 text-center text-white">
+        <div>
+          <p className="text-rose-400">{error}</p>
+          <button
+            onClick={handleLogout}
+            className="mt-4 rounded-lg bg-emerald-400 px-4 py-2 text-black"
+          >
+            Back to login
+          </button>
+        </div>
       </main>
     );
   }
 
+  // No groups available
   if (!group) {
     return (
-      <div className="min-h-screen bg-[#080D0B] text-white p-6">
-        <header className="flex justify-between items-center">
+      <div className="min-h-screen bg-[#080D0B] p-6 text-white">
+        <header className="mb-8 flex items-center justify-between">
           <h1 className="text-2xl font-bold">
             Split<span className="text-emerald-400">Easy</span>
           </h1>
+
           <button
             onClick={handleLogout}
-            className="text-red-400"
+            className="text-red-400 hover:text-red-300"
           >
             Logout
           </button>
         </header>
 
-        <Groups
-          onSelectGroup={setGroup}
-        />
+        <Groups onSelectGroup={setGroup} />
       </div>
     );
   }
 
   return (
-    <>
-      <Dashboard
-        group={group}
-        members={members}
-        expenses={expenses}
-        calculations={calculations}
-        onAddExpense={handleAddExpense}
-        onDeleteExpense={handleDeleteExpense}
-        onAddMember={() => alert("Member management will be connected next.")}
-        onRemoveMember={() => alert("Member management will be connected next.")}
-      />
-
-      <button
-        onClick={handleLogout}
-        className="fixed bottom-5 right-5 z-50 rounded-xl border border-white/10 bg-[#101713] px-4 py-3 text-sm text-red-400 shadow-lg hover:bg-white/5"
-      >
-        Logout
-      </button>
-    </>
+    <Dashboard
+      group={group}
+      members={members}
+      expenses={expenses}
+      calculations={calculations}
+      activePage={activePage}
+      onNavigate={setActivePage}
+      onAddExpense={handleAddExpense}
+      onDeleteExpense={handleDeleteExpense}
+      onAddMember={() =>
+        alert("Member management will be connected next.")
+      }
+      onRemoveMember={() =>
+        alert("Member management will be connected next.")
+      }
+    />
   );
 }
 
