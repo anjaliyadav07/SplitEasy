@@ -26,10 +26,6 @@ SplitEasy is a MERN stack application that helps groups manage shared expenses, 
 
 SplitEasy calculates each member's equal share, determines their net balance and matches debtors with creditors to minimize the number of required transactions.
 
-## Screenshots
-
-Add screenshots of your dashboard, expenses, balances and settlement screen in a `screenshots/` folder.
-
 ## Installation
 
 **1. Clone the repository**
